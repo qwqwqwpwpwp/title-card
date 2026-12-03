@@ -1,15 +1,17 @@
+<p align="right"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+
 # title-card
 
-title_card.py —— 在一张无字静帧上排片名（主标题 + 副标题），输出 1920×1080 封面。
+Typeset a title (main title + subtitle) onto a text-free still and output a 1920×1080 cover.
 
-效果：主标题暖金渐变 + 一道「箭痕」斜切并错开字形；点题字暗红并做红蓝错位；
-副标题拉开字距、两侧细线；标题周围撒余烬。横排 / 竖排都支持，竖排会按画面高度自动收字号。
-字体默认 Noto Serif SC（可变字重）；别的系统用 --font 指定任意支持 CJK 的字体。
+Effects: a warm gold gradient on the main title, cut diagonally by an "arrow slash" that offsets the glyphs; one accent character in dark crimson with a red/blue chromatic split; a tracked-out subtitle with thin rules on both sides; embers around the title. Horizontal and vertical layouts are both supported, and vertical titles shrink automatically to fit the frame height.
+
+The default font is Noto Serif SC (variable weight) at `C:\Windows\Fonts\NotoSerifSC-VF.ttf`. On other systems, pass any CJK-capable font with `--font`.
 
 ```powershell
 python -I title_card.py still.png cover.jpg --title 恋人を射ち堕とした日 --subtitle 射杀恋人之日 --accent 堕
 python -I title_card.py still.png cover.jpg --title ... --mode v --at .07 .07 --size 96
-python -I title_card.py snow.png cover.jpg --title ... --palette light   # 浅色背景用深墨色字
+python -I title_card.py snow.png cover.jpg --title ... --palette light   # dark ink text for bright backgrounds
 ```
 
-依赖：Python 3.11+、Pillow。许可：MIT。
+Requirements: Python 3.11+, Pillow. License: MIT.
