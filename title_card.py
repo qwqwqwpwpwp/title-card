@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""title_card.py —— 在一张无字静帧上排片名（主标题 + 副标题），输出 1920×1080 封面。
+"""title_card.py - typeset a title (main title + subtitle) onto a text-free still and output a 1920x1080 cover.
 
-效果：主标题暖金渐变 + 一道「箭痕」斜切并错开字形；点题字暗红并做红蓝错位；
-副标题拉开字距、两侧细线；标题周围撒余烬。横排 / 竖排都支持，竖排会按画面高度自动收字号。
+Effects: warm gold gradient on the main title, cut by a diagonal "arrow slash" that offsets the glyphs; the accent character in
+dark crimson with a red/blue split; a widely spaced subtitle flanked by thin rules; embers around the title. Horizontal and vertical layouts; vertical titles shrink to fit the frame height.
 
     python -I title_card.py still.png cover.jpg --title 恋人を射ち堕とした日 --subtitle 射杀恋人之日 --accent 堕
     python -I title_card.py still.png cover.jpg --title ... --mode v --at .07 .07 --size 96
-    python -I title_card.py snow.png cover.jpg --title ... --palette light   # 浅色背景用深墨色字
+    python -I title_card.py snow.png cover.jpg --title ... --palette light   # dark ink text for light-colored backgrounds
 
-字体默认 Noto Serif SC（可变字重）；别的系统用 --font 指定任意支持 CJK 的字体。
+The default font is Noto Serif SC (variable weight); on other systems pass any CJK-capable font with --font.
 """
 import argparse
 import math
@@ -21,9 +21,9 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 FONT = r"C:\Windows\Fonts\NotoSerifSC-VF.ttf"
 W, H = 1920, 1080
 
-JP = "恋人を射ち堕とした日"           # 主标题（--title 覆盖）
-CN = "射杀恋人之日"                  # 副标题（--subtitle 覆盖）
-ACCENT = "堕"                       # 点题字：暗红 + 红蓝错位（--accent 覆盖）
+JP = "恋人を射ち堕とした日"           # main title (override with --title)
+CN = "射杀恋人之日"                  # subtitle (override with --subtitle)
+ACCENT = "堕"                       # accent character: crimson + red/blue split (override with --accent)
 
 GOLD_TOP, GOLD_BOTTOM = (250, 242, 230), (222, 174, 112)
 CRIMSON = (206, 46, 58)
@@ -31,8 +31,8 @@ CN_COLOR = (206, 224, 245)
 EMBER = (255, 132, 60)
 SLASH = (214, 236, 255)
 
-# 排版：mode 横排 h / 竖排 v；at 是标题块位置（归一化；横排 center=True 时 x 是中心）；size 主标题字号（px@1080p）
-# 浅底（雪原、黎明天空）：深墨色字，不压暗背景
+# Layout: mode h (horizontal) / v (vertical); at = title block position (normalized; for horizontal layouts with center=True, x is the center); size = main title size (px @1080p)
+# Light-colored backgrounds (snowfields, dawn skies): dark ink text, no darkening behind it
 PALETTES = {
     "dark":  dict(top=GOLD_TOP, bottom=GOLD_BOTTOM, cn=CN_COLOR, shadow=(0, 0, 0), shadowA=.75, glowA=.32, darken=.55),
     "light": dict(top=(38, 44, 66), bottom=(74, 52, 66), cn=(52, 62, 88), shadow=(255, 250, 244), shadowA=.85, glowA=.22, darken=0),
@@ -50,7 +50,7 @@ def font(size, weight):
 
 
 def glyph_boxes(text, f, mode, size, track):
-    """返回 [(字, x, y)]（相对标题块左上角）和块的宽高。"""
+    """Return [(char, x, y)] relative to the block's top-left corner, plus the block width and height."""
     out = []
     if mode == "h":
         x = 0
@@ -67,7 +67,7 @@ def glyph_boxes(text, f, mode, size, track):
 
 
 def text_masks(glyphs, f, origin):
-    """普通字和点题字分别画成 L 遮罩。"""
+    """Draw regular and accent characters into separate L masks."""
     main = Image.new("L", (W, H))
     accent = Image.new("L", (W, H))
     dm, da = ImageDraw.Draw(main), ImageDraw.Draw(accent)
@@ -90,10 +90,10 @@ def gradient(box, top, bottom):
 
 
 def slash_split(mask, p0, p1, shift):
-    """沿 p0→p1 的箭痕把遮罩切成两半，一侧沿箭痕方向错开 shift 像素。"""
+    """Split the mask along the slash p0->p1 and shift one side by `shift` pixels along the slash."""
     (x0, y0), (x1, y1) = p0, p1
     side = Image.new("L", (W, H))
-    # 箭痕上方一侧：多边形覆盖线的一边
+    # Use a polygon to cover the upper side of the slash
     nx, ny = (y1 - y0), -(x1 - x0)
     n = math.hypot(nx, ny) or 1
     nx, ny = nx / n * 4000, ny / n * 4000
@@ -142,7 +142,7 @@ def compose(src, dst, lay):
     im = Image.open(src).convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
     size, mode = lay["size"], lay["mode"]
     if mode == "v":
-        # 竖排按画面高度收字号，下边留 7% 空
+        # Vertical: shrink to fit the frame height, leaving 7% at the bottom
         size = min(size, int(H * (.93 - lay["at"][1]) / (len(JP) * 1.02)))
     jp_font = font(size, 900)
     track = round(size * (.10 if mode == "h" else .02))
@@ -170,7 +170,7 @@ def compose(src, dst, lay):
         im = darken_behind(im, block, pal["darken"])
 
     main, accent = text_masks(glyphs, jp_font, jp_origin)
-    # 箭痕：从标题块左上外侧斜穿到右下外侧（竖排则偏竖）
+    # The slash: a diagonal across the title block, steeper for vertical layouts
     x0, y0, x1, y1 = jp_origin[0], jp_origin[1], jp_origin[0] + bw, jp_origin[1] + bh
     if mode == "h":
         p0, p1 = (x0 - size * 1.0, y0 + bh * .86), (x1 + size * 1.0, y0 + bh * .22)
@@ -181,18 +181,18 @@ def compose(src, dst, lay):
     accent = slash_split(accent, p0, p1, shift)
     both = ImageChops.lighter(main, accent)
 
-    # 暗影 + 余烬色柔光
+    # Shadow + ember-colored glow
     im = paint(im, both.filter(ImageFilter.GaussianBlur(size * .16)), pal["shadow"], pal["shadowA"])
     im = paint(im, both.filter(ImageFilter.GaussianBlur(size * .30)), EMBER, pal["glowA"])
-    # 主体：暖白到淡金（浅底时为深墨色）
+    # Main title: warm white to pale gold (dark ink on light-colored backgrounds)
     im = paint(im, main, gradient((round(x0), round(y0), round(x1), round(y1)), pal["top"], pal["bottom"]))
-    # 点题字：红蓝错位 + 暗红
+    # Accent character: red/blue split + crimson
     off = max(2, round(size * .035))
     im = paint(im, accent.transform((W, H), Image.Transform.AFFINE, (1, 0, off, 0, 1, 0)), (60, 140, 255), .55)
     im = paint(im, accent.transform((W, H), Image.Transform.AFFINE, (1, 0, -off, 0, 1, 0)), (255, 40, 60), .55)
     im = paint(im, accent, CRIMSON)
 
-    # 箭痕本身：细亮线 + 冷蓝辉光，两端渐隐
+    # The slash itself: thin bright line + cold blue glow, fading at both ends
     line = Image.new("L", (W, H))
     ImageDraw.Draw(line).line((p0, p1), fill=255, width=max(3, round(size * .045)))
     fade = Image.new("L", (W, H))
@@ -209,7 +209,7 @@ def compose(src, dst, lay):
     im = paint(im, line.filter(ImageFilter.GaussianBlur(size * .07)), (150, 200, 255), 1.0)
     im = paint(im, line, SLASH)
 
-    # 中文副标题 + 两侧细线
+    # Subtitle + thin rules on both sides
     cmask = Image.new("L", (W, H))
     cd = ImageDraw.Draw(cmask)
     for chh, x, y in cglyphs:
@@ -237,26 +237,26 @@ def compose(src, dst, lay):
 def main():
     global JP, CN, ACCENT, FONT
     sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description="在无字静帧上排片名，输出 1920x1080 封面")
-    ap.add_argument("src", help="底图（任意尺寸，会缩放到 1920x1080）")
-    ap.add_argument("dst", help="输出 jpg")
-    ap.add_argument("--title", default=JP, help="主标题")
-    ap.add_argument("--subtitle", default=CN, help="副标题")
-    ap.add_argument("--accent", default=ACCENT, help="主标题里要点题的字（可留空）")
-    ap.add_argument("--mode", choices=["h", "v"], default="h", help="h 横排 / v 竖排")
-    ap.add_argument("--at", nargs=2, type=float, metavar=("X", "Y"), help="标题块位置（0–1）")
-    ap.add_argument("--size", type=int, help="主标题字号（px）")
+    ap = argparse.ArgumentParser(description="Typeset a title on a text-free still and save it as a 1920x1080 cover")
+    ap.add_argument("src", help="background image (any size; scaled to 1920x1080)")
+    ap.add_argument("dst", help="output jpg")
+    ap.add_argument("--title", default=JP, help="main title")
+    ap.add_argument("--subtitle", default=CN, help="subtitle")
+    ap.add_argument("--accent", default=ACCENT, help="character in the main title to highlight (empty string disables it)")
+    ap.add_argument("--mode", choices=["h", "v"], default="h", help="h horizontal / v vertical")
+    ap.add_argument("--at", nargs=2, type=float, metavar=("X", "Y"), help="title block position (0-1)")
+    ap.add_argument("--size", type=int, help="main title size (px)")
     ap.add_argument("--palette", choices=list(PALETTES), default="dark")
-    ap.add_argument("--font", default=FONT, help="CJK 字体文件（最好是可变字重）")
+    ap.add_argument("--font", default=FONT, help="CJK font file (variable weight preferred)")
     a = ap.parse_args()
     if a.at and not all(math.isfinite(v) and 0 <= v <= 1 for v in a.at):
-        ap.error("--at 要在 0–1 之间")
+        ap.error("--at must be between 0 and 1")
     if a.size is not None and a.size <= 0:
-        ap.error("--size 要求正数")
+        ap.error("--size must be positive")
     if not Path(a.font).is_file():
-        ap.error(f"找不到字体 {a.font}，用 --font 指定")
+        ap.error(f"font not found: {a.font}; pass one with --font")
     if not Path(a.src).is_file():
-        ap.error(f"找不到底图 {a.src}")
+        ap.error(f"background image not found: {a.src}")
     JP, CN, ACCENT, FONT = a.title, a.subtitle, a.accent, a.font
     lay = dict(mode=a.mode, palette=a.palette, center=(a.mode == "h"))
     if a.mode == "v":
